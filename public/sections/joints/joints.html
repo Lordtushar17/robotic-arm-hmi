@@ -2,9 +2,14 @@
   <div class="panel-head">
     <div>
       <h2 id="jointsTitle">Joint positions</h2>
-      <p class="sub">Simulation only. These controls do not move the physical arm.</p>
+      <p class="sub"><span id="armState">Checking Arduino…</span></p>
     </div>
     <span class="chip chip-pending" id="pendingChip" hidden>Not applied</span>
+  </div>
+
+  <div class="actions">
+    <button class="btn" id="armBtn" type="button">Enable motors</button>
+    <button class="btn" id="stopBtn" type="button">Stop / disable</button>
   </div>
 
   <div id="jointControls" class="joint-list">

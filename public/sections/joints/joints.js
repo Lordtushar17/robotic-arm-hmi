@@ -1,10 +1,11 @@
 /* =========================================================
    Joint positions section.
    Sliders, +/- steppers, direct input, Reset and Apply.
-   SIMULATION ONLY: nothing here moves the physical arm.
+   Moves the physical arm only while motors are enabled.
    ========================================================= */
 
 import { $ } from "../../shared/dom.js";
+import { apiRequest } from "../../shared/api.js";
 import {
   state, on, emit, setAngle, applyAngles, resetAngles, say, isPending
 } from "../../shared/store.js";
@@ -19,6 +20,73 @@ const JOINTS = [
 ];
 
 const rows = [];
+let armed = false;
+
+const post = (url, body) => apiRequest(url, {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body)
+});
+
+async function command(url, body, success) {
+  try {
+    await post(url, body);
+    say(success);
+  } catch (error) {
+    say(error.message);
+  }
+  refreshRobot();
+}
+
+const moveArm = () => armed
+  ? command("/api/robot/move", { angles: state.angles }, "Sent to the arm.")
+  : say("Simulation only: motors are disabled.");
+
+// Applies robot.json names and motor types to the rows.
+function applyConfig(joints) {
+  joints.forEach((joint, i) => {
+    const { row } = rows[i];
+    row.querySelector(".joint-name").lastChild.textContent = `${joint.name} (ch ${joint.channel})`;
+    const jogging = joint.type === "continuous";
+    [".joint-value", ".slider-wrap", ".range-limits"].forEach((s) => {
+      row.querySelector(s).hidden = jogging;
+      row.querySelector(s).style.display = jogging ? "none" : "";
+    });
+    let box = row.querySelector(".jog");
+    if (jogging && !box) {
+      box = document.createElement("div");
+      box.className = "jog actions";
+      [["◀ Jog", -1], ["Jog ▶", 1]].forEach(([text, direction]) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "btn";
+        button.textContent = text;
+        button.addEventListener("click", () =>
+          command("/api/robot/jog", { joint: i, direction }, "Jog done."));
+        box.append(button);
+      });
+      row.append(box);
+    }
+    if (!jogging) box?.remove();
+  });
+}
+
+async function refreshRobot() {
+  try {
+    const robot = await apiRequest("/api/robot");
+    armed = robot.armed;
+    applyConfig(robot.joints);
+    $("armState").textContent = armed ? "LIVE: Apply moves the physical arm."
+      : robot.connected ? "Arduino connected. Motors disabled."
+      : `Simulation. ${robot.error || "Arduino not connected."}`;
+    $("armBtn").disabled = armed || !robot.connected;
+    const mode = document.getElementById("railMode");
+    if (mode) mode.textContent = armed ? "HARDWARE" : "SIMULATION";
+  } catch (error) {
+    armed = false;
+    $("armState").textContent = error.message;
+  }
+}
 
 export function initJoints() {
   buildJoints();
@@ -32,7 +100,7 @@ export function initJoints() {
   on("message", (text) => {
     $("controlMessage").textContent = text;
   });
-  
+
   on("twin:snap", () => {
     syncAll();
     updatePending();
@@ -40,13 +108,22 @@ export function initJoints() {
 
   $("homeBtn").addEventListener("click", () => {
     resetAngles();
-    say("All joints reset to 90°. Simulation only.");
+    moveArm();
   });
 
   $("applyBtn").addEventListener("click", () => {
     applyAngles();
-    say(`Positions applied: ${state.angles.map((a) => `${a}°`).join(", ")}. The physical arm did not move.`);
+    moveArm();
   });
+
+  $("armBtn").addEventListener("click", () => {
+    if (confirm("Servos may jump to position. Is the area clear?"))
+      command("/api/robot/arm", { armed: true }, "Motors enabled.");
+  });
+  $("stopBtn").addEventListener("click", () =>
+    command("/api/robot/arm", { armed: false }, "Motors disabled."));
+  refreshRobot();
+  setInterval(refreshRobot, 3000);
 
   updatePending();
 }
@@ -136,7 +213,7 @@ function buildJoints() {
         input.value = state.angles[index];
       }
     };
-    
+
     input.addEventListener("blur", commitInput);
     input.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
@@ -163,7 +240,7 @@ function syncAll() {
     const ui = rows[i];
     ui.slider.value = String(value);
     ui.slider.style.setProperty("--pct", `${(value / 180) * 100}%`);
-    
+
     // Only update the input if the user is NOT currently typing in it
     if (document.activeElement !== ui.input) {
       ui.input.value = String(value);

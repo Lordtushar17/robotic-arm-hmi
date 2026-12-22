@@ -1,0 +1,11 @@
+{
+  "serial": { "port": "/dev/ttyACM0", "baud": 9600 },
+  "joints": [
+    { "name": "Base rotation", "channel": 0, "type": "continuous", "speed": 30 },
+    { "name": "Shoulder",      "channel": 1, "type": "positional", "min": 0, "max": 180 },
+    { "name": "Elbow",         "channel": 2, "type": "positional", "min": 0, "max": 180 },
+    { "name": "Wrist pitch",   "channel": 3, "type": "positional", "min": 0, "max": 180 },
+    { "name": "Gripper",       "channel": 4, "type": "positional", "min": 0, "max": 180 },
+    { "name": "Wrist roll",    "channel": 5, "type": "continuous", "speed": 30 }
+  ]
+}

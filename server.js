@@ -4,6 +4,7 @@ const path = require("node:path");
 const os = require("node:os");
 const { randomUUID } = require("node:crypto");
 const { spawn } = require("node:child_process");
+const arm = require("./robot/arm");
 
 const HOST = process.env.HOST || "0.0.0.0";
 const PORT = Number(process.env.PORT) || 3000;
@@ -380,15 +381,45 @@ async function handleTranscribe(req, res) {
   }
 }
 
+async function handleRobot(req, res, url) {
+  try {
+    if (req.method === "GET" && url.pathname === "/api/robot") {
+      return sendJson(res, 200, arm.status());
+    }
+    if (req.method !== "POST") return sendJson(res, 405, { error: "Method not allowed" });
+    // Blocks motion through the public Cloudflare tunnel.
+    if (req.headers["cf-connecting-ip"] && process.env.ALLOW_REMOTE !== "1") {
+      return sendJson(res, 403, { error: "Motion control is disabled over the tunnel" });
+    }
+    // Stops other websites from posting commands.
+    if (!String(req.headers["content-type"]).startsWith("application/json")) {
+      return sendJson(res, 415, { error: "JSON required" });
+    }
+    const body = await readRequestBody(req);
+    if (url.pathname === "/api/robot/arm") arm.setArmed(body.armed);
+    else if (url.pathname === "/api/robot/move") await arm.move(body.angles);
+    else if (url.pathname === "/api/robot/jog") await arm.jog(body.joint, body.direction);
+    else return sendJson(res, 404, { error: "Not found" });
+    return sendJson(res, 200, { ok: true });
+  } catch (error) {
+    return sendJson(res, 409, { error: error.message });
+  }
+}
+
 async function handleApi(req, res, url) {
   if (req.method === "GET" && url.pathname === "/api/status") {
+    let robot = { connected: false, armed: false };
+    try { robot = arm.status(); } catch (error) { console.error(error.message); }
     return sendJson(res, 200, {
       system: "online",
-      arduino: "disconnected",
+      arduino: robot.connected ? "connected" : "disconnected",
       camera: "not connected",
-      mode: "simulation",
-      joints: [90, 90, 90, 90, 90, 90, 90],
+      mode: robot.armed ? "hardware" : "simulation",
     });
+  }
+
+  if (url.pathname === "/api/robot" || url.pathname.startsWith("/api/robot/")) {
+    return handleRobot(req, res, url);
   }
 
   if (req.method === "GET" && url.pathname === "/api/poses") {
