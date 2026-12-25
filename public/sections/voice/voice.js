@@ -23,7 +23,7 @@ let audioCtx = null;
 let meterFrame = null;
 const commandHistory = [];
 
-const MAX_RECORDING_SECONDS = 20;
+const MAX_RECORDING_SECONDS = 8;
 
 function setMicState(state, label) {
   micWrap.dataset.state = state;

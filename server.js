@@ -74,7 +74,7 @@ function writePoses(poses) {
   fs.writeFileSync(
     temporaryFile,
     `${JSON.stringify(poses, null, 2)}\n`,
-    "utf8"
+    "utf8",
   );
 
   fs.renameSync(temporaryFile, POSES_FILE);
@@ -206,9 +206,7 @@ function validatePose(body) {
     body.angles.length !== JOINT_COUNT ||
     !body.angles.every(
       (angle) =>
-        Number.isInteger(angle) &&
-        angle >= MIN_ANGLE &&
-        angle <= MAX_ANGLE
+        Number.isInteger(angle) && angle >= MIN_ANGLE && angle <= MAX_ANGLE,
     )
   ) {
     return "Provide exactly six integer joint values from 0 to 180";
@@ -235,7 +233,8 @@ async function handleTranscribe(req, res) {
 
   if (!inputExtension) {
     return sendJson(res, 415, {
-      error: "Unsupported recording format. Please use a browser that records WebM or MP4 audio.",
+      error:
+        "Unsupported recording format. Please use a browser that records WebM or MP4 audio.",
     });
   }
 
@@ -246,7 +245,8 @@ async function handleTranscribe(req, res) {
 
   if (transcriptionBusy) {
     return sendJson(res, 429, {
-      error: "Another audio transcription is already running. Please try again shortly.",
+      error:
+        "Another audio transcription is already running. Please try again shortly.",
     });
   }
 
@@ -279,10 +279,13 @@ async function handleTranscribe(req, res) {
     }
 
     temporaryDirectory = await fs.promises.mkdtemp(
-      path.join(os.tmpdir(), "robotic-arm-whisper-")
+      path.join(os.tmpdir(), "robotic-arm-whisper-"),
     );
 
-    const inputPath = path.join(temporaryDirectory, `recording.${inputExtension}`);
+    const inputPath = path.join(
+      temporaryDirectory,
+      `recording.${inputExtension}`,
+    );
     const wavPath = path.join(temporaryDirectory, "recording.wav");
     const outputBase = path.join(temporaryDirectory, "transcription");
 
@@ -293,73 +296,110 @@ async function handleTranscribe(req, res) {
       FFMPEG_BIN,
       [
         "-hide_banner",
-        "-loglevel", "error",
+        "-loglevel",
+        "error",
         "-nostdin",
         "-y",
-        "-i", inputPath,
+        "-i",
+        inputPath,
         "-vn",
-        "-ac", "1",
-        "-ar", "16000",
-        "-c:a", "pcm_s16le",
+        "-ac",
+        "1",
+        "-ar",
+        "16000",
+        "-c:a",
+        "pcm_s16le",
         wavPath,
       ],
       FFMPEG_TIMEOUT_MS,
-      "FFMPEG"
+      "FFMPEG",
     );
 
     const wavStats = await fs.promises.stat(wavPath);
-    if (!wavStats.isFile() || wavStats.size < 44 || wavStats.size > 3 * 1024 * 1024) {
+    if (
+      !wavStats.isFile() ||
+      wavStats.size < 44 ||
+      wavStats.size > 3 * 1024 * 1024
+    ) {
       throw new Error("CONVERTED_AUDIO_INVALID");
     }
 
+    const whisperStart = Date.now();
     await runCommand(
       WHISPER_CLI,
       [
-        "-m", WHISPER_MODEL,
-        "-f", wavPath,
-        "-t", "2",
-        "-l", "en",
+        "-m",
+        WHISPER_MODEL,
+        "-f",
+        wavPath,
+        "-t",
+        "4", // was 2
+        "-ac",
+        "512", // ~10 s window instead of 30 s
+        "-bs",
+        "1",
+        "-bo",
+        "1",
+        "-nf",
+        "-l",
+        "en",
+        "--prompt",
+        "Go to home position. Start. Stop. Move base left.",
         "-nt",
         "-otxt",
-        "-of", outputBase,
+        "-of",
+        outputBase,
       ],
       WHISPER_TIMEOUT_MS,
-      "WHISPER"
+      "WHISPER",
     );
+    console.log(`Whisper took ${(Date.now() - whisperStart) / 1000}s`);
 
     const transcriptPath = `${outputBase}.txt`;
-    const transcript = (await fs.promises.readFile(transcriptPath, "utf8")).trim();
+    const transcript = (
+      await fs.promises.readFile(transcriptPath, "utf8")
+    ).trim();
 
     return sendJson(res, 200, { transcript });
   } catch (error) {
     console.error("Transcription error:", error.message);
 
     if (error.message === "AUDIO_TOO_LARGE") {
-      return sendJson(res, 413, { error: "Audio upload exceeds the 2 MB limit" });
+      return sendJson(res, 413, {
+        error: "Audio upload exceeds the 2 MB limit",
+      });
     }
 
     if (error.message === "FFMPEG_TIMEOUT") {
-      return sendJson(res, 504, { error: "Audio conversion timed out. Please try again." });
+      return sendJson(res, 504, {
+        error: "Audio conversion timed out. Please try again.",
+      });
     }
 
     if (error.message === "FFMPEG_FAILED") {
       return sendJson(res, 400, {
-        error: "The browser recording could not be decoded. Please record again.",
+        error:
+          "The browser recording could not be decoded. Please record again.",
       });
     }
 
     if (error.message === "WHISPER_TIMEOUT") {
       return sendJson(res, 504, {
-        error: "Speech recognition took too long. Please try a shorter recording.",
+        error:
+          "Speech recognition took too long. Please try a shorter recording.",
       });
     }
 
     if (error.message === "WHISPER_FAILED") {
-      return sendJson(res, 500, { error: "Whisper could not transcribe this recording" });
+      return sendJson(res, 500, {
+        error: "Whisper could not transcribe this recording",
+      });
     }
 
     if (error.message === "CONVERTED_AUDIO_INVALID") {
-      return sendJson(res, 400, { error: "Converted audio was invalid or too large" });
+      return sendJson(res, 400, {
+        error: "Converted audio was invalid or too large",
+      });
     }
 
     return sendJson(res, 500, {
@@ -386,10 +426,13 @@ async function handleRobot(req, res, url) {
     if (req.method === "GET" && url.pathname === "/api/robot") {
       return sendJson(res, 200, arm.status());
     }
-    if (req.method !== "POST") return sendJson(res, 405, { error: "Method not allowed" });
+    if (req.method !== "POST")
+      return sendJson(res, 405, { error: "Method not allowed" });
     // Blocks motion through the public Cloudflare tunnel.
     if (req.headers["cf-connecting-ip"] && process.env.ALLOW_REMOTE !== "1") {
-      return sendJson(res, 403, { error: "Motion control is disabled over the tunnel" });
+      return sendJson(res, 403, {
+        error: "Motion control is disabled over the tunnel",
+      });
     }
     // Stops other websites from posting commands.
     if (!String(req.headers["content-type"]).startsWith("application/json")) {
@@ -398,7 +441,8 @@ async function handleRobot(req, res, url) {
     const body = await readRequestBody(req);
     if (url.pathname === "/api/robot/arm") arm.setArmed(body.armed);
     else if (url.pathname === "/api/robot/move") await arm.move(body.angles);
-    else if (url.pathname === "/api/robot/jog") await arm.jog(body.joint, body.direction);
+    else if (url.pathname === "/api/robot/jog")
+      await arm.jog(body.joint, body.direction);
     else return sendJson(res, 404, { error: "Not found" });
     return sendJson(res, 200, { ok: true });
   } catch (error) {
@@ -409,7 +453,11 @@ async function handleRobot(req, res, url) {
 async function handleApi(req, res, url) {
   if (req.method === "GET" && url.pathname === "/api/status") {
     let robot = { connected: false, armed: false };
-    try { robot = arm.status(); } catch (error) { console.error(error.message); }
+    try {
+      robot = arm.status();
+    } catch (error) {
+      console.error(error.message);
+    }
     return sendJson(res, 200, {
       system: "online",
       arduino: robot.connected ? "connected" : "disconnected",
@@ -466,7 +514,7 @@ async function handleApi(req, res, url) {
         poses.some(
           (pose) =>
             typeof pose.name === "string" &&
-            pose.name.toLowerCase() === name.toLowerCase()
+            pose.name.toLowerCase() === name.toLowerCase(),
         )
       ) {
         return sendJson(res, 409, {
