@@ -215,6 +215,9 @@ function validatePose(body) {
   return null;
 }
 
+// true if a phrase appears 3 or more times in a row
+const isLoop = (text) => /\b(.{8,40}?)(\W+\1){2,}/i.test(text);
+
 async function handleTranscribe(req, res) {
   const contentType = String(req.headers["content-type"] || "")
     .split(";")[0]
@@ -335,7 +338,7 @@ async function handleTranscribe(req, res) {
         "-t",
         "4", // was 2
         "-ac",
-        "512", // ~10 s window instead of 30 s
+        "768", // ~15 s window instead of 30 s
         "-bs",
         "1",
         "-bo",
@@ -359,6 +362,12 @@ async function handleTranscribe(req, res) {
     const transcript = (
       await fs.promises.readFile(transcriptPath, "utf8")
     ).trim();
+
+    if (isLoop(transcript)) {
+      return sendJson(res, 422, {
+        error: "Didn't catch that. Please say it again",
+      });
+    }
 
     return sendJson(res, 200, { transcript });
   } catch (error) {
