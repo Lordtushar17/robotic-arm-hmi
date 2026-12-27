@@ -1,28 +1,29 @@
-// Smooth multi-servo controller for the robotic arm (Uno + PCA9685).
-// Protocol (9600 baud): "<channel> <value>"  ->  "Done: <channel> <value>"
-//   180 servo: value = angle 0..180
-//   360 servo: value = speed -100..100 (one short jog, then stops)
-// "Done" means the command was accepted; the servo may still be moving.
+// Generic servo controller (Uno + PCA9685). No wiring or motor types are
+// hard-coded: the Pi says what to do on which channel (0..15).
+//
+// Commands (9600 baud), reply is "Done: <command>"
+//   A <ch> <angle 0..180>     180 servo: smooth move
+//   J <ch> <speed -100..100>  360 servo: one short smooth jog
+//   O <ch> 0                  switch one channel off (servo goes limp)
+//   X 0 0                     halt all motion now
 
 #include <Wire.h>
 #include <Adafruit_PWMServoDriver.h>
 
 Adafruit_PWMServoDriver pwm = Adafruit_PWMServoDriver();
 
-// ===== Settings =====
-const uint8_t COUNT = 6;   // channels 0..5
-// true = 360 servo. Set the first one to false AFTER fitting the new base servo.
-const bool IS_360[COUNT] = {true, false, false, false, false, true};
+const uint8_t COUNT = 16;
 const float MAX_SPEED = 60;        // deg/s
 const float ACCEL = 120;           // deg/s^2
 const int MIN_US = 600, MAX_US = 2400, STOP_US = 1500;
 const unsigned long STEP_MS = 20;
-const unsigned long JOG_MS = 300;  // how long one 360 jog lasts
-const int RAMP = 3;                // 360 speed change per step
-// ====================
+const unsigned long JOG_MS = 300;
+const int RAMP = 3;
 
+enum Mode : uint8_t { IDLE, ANGLE, SPIN };
+Mode mode[COUNT];
+bool known[COUNT];                 // has this channel had an angle yet?
 float pos[COUNT], vel[COUNT], target[COUNT];
-bool started[COUNT];
 int speedNow[COUNT], speedWanted[COUNT];
 unsigned long stopAt[COUNT];
 unsigned long lastStep = 0;
@@ -33,9 +34,8 @@ void writeAngle(uint8_t ch) {
   pwm.writeMicroseconds(ch, MIN_US + (MAX_US - MIN_US) * (pos[ch] / 180.0));
 }
 
-// Trapezoidal profile for one 180 servo
 void updateAngle(uint8_t ch) {
-  if (!started[ch] || (pos[ch] == target[ch] && vel[ch] == 0)) return;
+  if (pos[ch] == target[ch] && vel[ch] == 0) return;
 
   const float dt = STEP_MS / 1000.0;
   const float dv = ACCEL * dt;
@@ -54,16 +54,22 @@ void updateAngle(uint8_t ch) {
   writeAngle(ch);
 }
 
-// Ramp up and down for one 360 servo
 void updateSpin(uint8_t ch) {
   if ((long)(millis() - stopAt[ch]) >= 0) speedWanted[ch] = 0;
-  if (speedNow[ch] == speedWanted[ch]) {
-    if (speedNow[ch] == 0) return;
+  speedNow[ch] += constrain(speedWanted[ch] - speedNow[ch], -RAMP, RAMP);
+  if (speedNow[ch] == 0 && speedWanted[ch] == 0) {
+    off(ch);
+    mode[ch] = IDLE;
   } else {
-    speedNow[ch] += constrain(speedWanted[ch] - speedNow[ch], -RAMP, RAMP);
+    pwm.writeMicroseconds(ch, STOP_US + speedNow[ch] * 4);
   }
-  if (speedNow[ch] == 0) off(ch);
-  else pwm.writeMicroseconds(ch, STOP_US + speedNow[ch] * 4);
+}
+
+void haltAll() {
+  for (uint8_t ch = 0; ch < COUNT; ch++) {
+    if (mode[ch] == ANGLE) { target[ch] = pos[ch]; vel[ch] = 0; }
+    if (mode[ch] == SPIN) { speedNow[ch] = speedWanted[ch] = 0; off(ch); mode[ch] = IDLE; }
+  }
 }
 
 void handleSerial() {
@@ -72,9 +78,10 @@ void handleSerial() {
   line.trim();
   if (line.length() == 0) return;
 
+  char cmd;
   int ch, val;
-  if (sscanf(line.c_str(), "%d %d", &ch, &val) != 2) {
-    Serial.println(F("Type two numbers: channel value"));
+  if (sscanf(line.c_str(), "%c %d %d", &cmd, &ch, &val) != 3) {
+    Serial.println(F("Type two numbers after the letter, e.g. A 1 90"));
     return;
   }
   if (ch < 0 || ch >= COUNT) {
@@ -82,16 +89,31 @@ void handleSerial() {
     return;
   }
 
-  if (IS_360[ch]) {
-    speedWanted[ch] = constrain(val, -100, 100);
-    stopAt[ch] = millis() + JOG_MS;
-  } else {
+  if (cmd == 'A') {
     target[ch] = constrain(val, 0, 180);
-    if (!started[ch]) {      // position unknown: first move is direct
+    if (!known[ch]) {              // position unknown: first move is direct
       pos[ch] = target[ch];
-      started[ch] = true;
+      known[ch] = true;
+      writeAngle(ch);
+    } else if (mode[ch] != ANGLE) {
       writeAngle(ch);
     }
+    mode[ch] = ANGLE;
+  } else if (cmd == 'J') {
+    if (mode[ch] != SPIN) speedNow[ch] = 0;
+    mode[ch] = SPIN;
+    known[ch] = false;
+    speedWanted[ch] = constrain(val, -100, 100);
+    stopAt[ch] = millis() + JOG_MS;
+  } else if (cmd == 'O') {
+    off(ch);
+    mode[ch] = IDLE;
+    vel[ch] = 0;
+  } else if (cmd == 'X') {
+    haltAll();
+  } else {
+    Serial.println(F("Type two numbers after the letter, e.g. A 1 90"));
+    return;
   }
   Serial.print(F("Done: "));
   Serial.println(line);
@@ -112,8 +134,8 @@ void loop() {
   if (millis() - lastStep >= STEP_MS) {
     lastStep = millis();
     for (uint8_t ch = 0; ch < COUNT; ch++) {
-      if (IS_360[ch]) updateSpin(ch);
-      else updateAngle(ch);
+      if (mode[ch] == ANGLE) updateAngle(ch);
+      else if (mode[ch] == SPIN) updateSpin(ch);
     }
   }
 }
