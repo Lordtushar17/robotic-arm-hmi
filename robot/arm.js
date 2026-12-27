@@ -101,7 +101,7 @@ async function move(angles) {
   config().joints.forEach((j, i) => {
     if (j.type !== "positional") return;
     const angle = Math.round(Math.min(j.max, Math.max(j.min, angles[i])));
-    lines.push(`${j.channel} ${angle}`);
+    lines.push(`A ${j.channel} ${angle}`);
   });
   await send(lines);
 }
@@ -110,7 +110,7 @@ async function jog(index, direction) {
   if (!armed) throw new Error("Motors are disabled");
   const j = config().joints[index];
   if (j?.type !== "continuous" || ![1, -1].includes(direction)) throw new Error("Invalid jog");
-  await send([`${j.channel} ${Math.round(j.speed) * direction}`]);
+  await send([`J ${j.channel} ${Math.round(j.speed) * direction}`]);
 }
 
 module.exports = { status, setArmed, move, jog };
