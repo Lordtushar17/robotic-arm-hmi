@@ -122,3 +122,11 @@
   .actions .btn { flex: 1; }
   .joints .feedback { text-align: left; }
 }
+
+.joint-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.btn.btn-halt, .btn.btn-halt:hover { margin-left: auto; min-width: 110px; background: var(--bad); border-color: var(--bad); color: #fff; font-weight: 700; }
+.choice { display: inline-flex; border: 1px solid var(--line); border-radius: var(--r-ctl); overflow: hidden; }
+.choice button { min-height: 36px; min-width: 52px; padding: 0 12px; border: 0; background: transparent; color: var(--ink-2); cursor: pointer; }
+.choice button[aria-pressed="true"] { background: var(--accent-soft); color: var(--ink); font-weight: 600; }
+.joint-tools { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; }
+.joint-tools .jog { margin-right: auto; touch-action: none; user-select: none; -webkit-user-select: none; }

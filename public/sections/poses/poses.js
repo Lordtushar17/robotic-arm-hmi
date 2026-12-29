@@ -4,7 +4,7 @@
 
 import { $ } from "../../shared/dom.js";
 import { apiRequest } from "../../shared/api.js";
-import { state, setAngles, say, emit } from "../../shared/store.js";
+import { state, on, positional, setAngles, say, emit } from "../../shared/store.js";
 
 const MAX_POSES = 50;
 
@@ -13,6 +13,7 @@ let posesLoading = false;
 
 export function initPoses() {
   $("savePoseForm").addEventListener("submit", savePose);
+  on("joints", renderSavedPoses);
   renderSavedPoses();
   refreshSavedPoses();
 }
@@ -71,8 +72,9 @@ function renderSavedPoses() {
     const name = document.createElement("strong");
     name.textContent = pose.name;
     const values = document.createElement("span");
-    values.textContent = pose.angles.join(" ");
-    values.title = pose.angles.map((a, i) => `J${i + 1} ${a}°`).join(", ");
+    const used = positional().filter((j) => j.id in pose.values);
+    values.textContent = used.map((j) => pose.values[j.id]).join(" ");
+    values.title = used.map((j) => `${j.name} ${pose.values[j.id]}°`).join(", ");
     info.append(name, values);
 
     const actions = document.createElement("div");
@@ -105,7 +107,7 @@ function renderSavedPoses() {
     });
 
     actions.append(loadButton, deleteButton);
-    card.append(poseGlyph(pose.angles), info, actions);
+    card.append(poseGlyph(used.map((j) => pose.values[j.id])), info, actions);
     container.append(card);
   });
 }
@@ -134,7 +136,10 @@ async function savePose(event) {
     await apiRequest("/api/poses", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, angles: [...state.angles] })
+      body: JSON.stringify({
+        name,
+        values: Object.fromEntries(positional().map((j) => [j.id, state.angles[j.id]]))
+      })
     });
     await refreshSavedPoses();
     $("poseName").value = "";
@@ -151,7 +156,7 @@ function loadPose(id) {
   if (!pose) return;
   
   // Set the angles in the store
-  setAngles(pose.angles);
+  setAngles(pose.values);
   
   // Tell the twin to snap its internal state so it animates from the current pose to the new one
   emit("twin:snap");

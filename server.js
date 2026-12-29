@@ -5,6 +5,7 @@ const os = require("node:os");
 const { randomUUID } = require("node:crypto");
 const { spawn } = require("node:child_process");
 const arm = require("./robot/arm");
+const motors = require("./robot/motors");
 
 const HOST = process.env.HOST || "0.0.0.0";
 const PORT = Number(process.env.PORT) || 3000;
@@ -16,7 +17,6 @@ const POSES_FILE = path.join(DATA_DIR, "poses.json");
 const MAX_BODY_SIZE = 16 * 1024;
 const MAX_AUDIO_SIZE = 2 * 1024 * 1024; // 2 MB upload limit for short browser recordings
 const MAX_POSES = 50;
-const JOINT_COUNT = 6;
 const MIN_ANGLE = 0;
 const MAX_ANGLE = 180;
 const WHISPER_TIMEOUT_MS = 90_000;
@@ -186,6 +186,19 @@ function runCommand(command, args, timeoutMs, label) {
   });
 }
 
+// Poses saved before the Motors page hold six angles in a fixed order.
+// Match them to motors by arm role.
+const OLD_ORDER = ["Base rotation", "Shoulder", "Elbow", "Wrist pitch", "Gripper", "Wrist roll"];
+function upgradePose(pose) {
+  if (pose.values) return pose;
+  const values = {};
+  for (const m of motors.load()) {
+    const i = OLD_ORDER.indexOf(m.role);
+    if (i >= 0 && m.type === "positional") values[m.id] = pose.angles[i];
+  }
+  return { id: pose.id, name: pose.name, values };
+}
+
 function validatePose(body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return "Request must contain a JSON object";
@@ -201,15 +214,16 @@ function validatePose(body) {
     return "Pose name must contain 1–40 characters";
   }
 
+  const entries = Object.entries(body.values || {});
   if (
-    !Array.isArray(body.angles) ||
-    body.angles.length !== JOINT_COUNT ||
-    !body.angles.every(
-      (angle) =>
+    entries.length < 1 ||
+    entries.length > 16 ||
+    !entries.every(
+      ([, angle]) =>
         Number.isInteger(angle) && angle >= MIN_ANGLE && angle <= MAX_ANGLE,
     )
   ) {
-    return "Provide exactly six integer joint values from 0 to 180";
+    return "Provide joint angles from 0 to 180";
   }
 
   return null;
@@ -437,21 +451,22 @@ async function handleRobot(req, res, url) {
     }
     if (req.method !== "POST")
       return sendJson(res, 405, { error: "Method not allowed" });
-    // Blocks motion through the public Cloudflare tunnel.
-    if (req.headers["cf-connecting-ip"] && process.env.ALLOW_REMOTE !== "1") {
-      return sendJson(res, 403, {
-        error: "Motion control is disabled over the tunnel",
-      });
-    }
     // Stops other websites from posting commands.
     if (!String(req.headers["content-type"]).startsWith("application/json")) {
       return sendJson(res, 415, { error: "JSON required" });
     }
     const body = await readRequestBody(req);
-    if (url.pathname === "/api/robot/arm") arm.setArmed(body.armed);
-    else if (url.pathname === "/api/robot/move") await arm.move(body.angles);
-    else if (url.pathname === "/api/robot/jog")
-      await arm.jog(body.joint, body.direction);
+    const action = url.pathname.slice("/api/robot/".length);
+    // Motion is blocked through the public tunnel. Stopping is always allowed.
+    const stopping = action === "halt" || (action === "arm" && body.armed === false);
+    if (!stopping && req.headers["cf-connecting-ip"] && process.env.ALLOW_REMOTE !== "1") {
+      return sendJson(res, 403, { error: "Motion control is disabled over the tunnel" });
+    }
+    if (action === "arm") await arm.setArmed(body.armed);
+    else if (action === "halt") await arm.halt();
+    else if (action === "move") await arm.move(body.targets);
+    else if (action === "jog") await arm.jog(body.id, body.direction);
+    else if (action === "off") await arm.off(body.id);
     else return sendJson(res, 404, { error: "Not found" });
     return sendJson(res, 200, { ok: true });
   } catch (error) {
@@ -459,7 +474,33 @@ async function handleRobot(req, res, url) {
   }
 }
 
+async function handleMotors(req, res) {
+  try {
+    if (req.method === "GET") return sendJson(res, 200, { motors: motors.load() });
+    if (req.method !== "PUT") return sendJson(res, 405, { error: "Method not allowed" });
+    if (req.headers["cf-connecting-ip"] && process.env.ALLOW_REMOTE !== "1")
+      return sendJson(res, 403, { error: "Setup cannot be changed over the tunnel" });
+    if (!String(req.headers["content-type"]).startsWith("application/json"))
+      return sendJson(res, 415, { error: "JSON required" });
+    const body = await readRequestBody(req);
+    if (arm.status().armed)
+      return sendJson(res, 409, { error: "Disable the motors before saving" });
+    const before = motors.load();
+    const saved = motors.save(body.motors);
+    // Switch off channels that were removed or rewired.
+    const stale = before
+      .filter((old) => !saved.some((m) => m.id === old.id && m.channel === old.channel))
+      .map((old) => old.channel);
+    await arm.release(stale).catch((e) => console.error(e.message));
+    return sendJson(res, 200, { motors: saved });
+  } catch (error) {
+    return sendJson(res, 409, { error: error.message });
+  }
+}
+
 async function handleApi(req, res, url) {
+  if (url.pathname === "/api/motors") return handleMotors(req, res);
+
   if (req.method === "GET" && url.pathname === "/api/status") {
     let robot = { connected: false, armed: false };
     try {
@@ -481,7 +522,7 @@ async function handleApi(req, res, url) {
 
   if (req.method === "GET" && url.pathname === "/api/poses") {
     try {
-      return sendJson(res, 200, { poses: readPoses() });
+      return sendJson(res, 200, { poses: readPoses().map(upgradePose) });
     } catch (error) {
       console.error("Unable to read pose storage:", error.message);
       return sendJson(res, 500, { error: "Unable to read saved poses" });
@@ -534,7 +575,7 @@ async function handleApi(req, res, url) {
       const pose = {
         id: randomUUID(),
         name,
-        angles: [...body.angles],
+        values: { ...body.values },
       };
 
       poses.push(pose);

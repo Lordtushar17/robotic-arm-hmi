@@ -4,7 +4,7 @@
    ========================================================= */
 
 import { $ } from "../../shared/dom.js";
-import { state, on, isPending } from "../../shared/store.js";
+import { state, on, isPending, twinPose } from "../../shared/store.js";
 
 const SHOULDER = { x: 250, y: 290 };
 const L1 = 110, L2 = 92, L3 = 40;
@@ -31,7 +31,7 @@ export function initTwin() {
 
   // Listen for snap requests (e.g., from poses)
   on("twin:snap", () => {
-    shown = [...state.angles];
+    shown = twinPose(state.angles);
     renderTwin();
     updateReadouts();
     updateGhost();
@@ -113,7 +113,7 @@ function renderTwin() {
 
   $("rollBar").setAttribute("transform", `rotate(${(a[5] - 90).toFixed(1)} 60 60)`);
 
-  const ghost = solveArm(state.applied);
+  const ghost = solveArm(twinPose(state.applied));
   $("ghostLine").setAttribute(
     "points",
     [SHOULDER, ghost.elbow, ghost.wrist, ghost.tip]
@@ -124,7 +124,7 @@ function renderTwin() {
 
 function animateTwin() {
   if (REDUCED_MOTION) {
-    shown = [...state.angles];
+    shown = twinPose(state.angles);
     renderTwin();
     return;
   }
@@ -133,9 +133,10 @@ function animateTwin() {
 
   const step = () => {
     let moving = false;
+    const goal = twinPose(state.angles);
     shown = shown.map((value, i) => {
-      const diff = state.angles[i] - value;
-      if (Math.abs(diff) < 0.08) return state.angles[i];
+      const diff = goal[i] - value;
+      if (Math.abs(diff) < 0.08) return goal[i];
       moving = true;
       // Smooth easing factor
       return value + diff * 0.08;
@@ -161,8 +162,8 @@ function setReadout(id, value) {
 }
 
 function updateReadouts() {
-  setReadout("readJ1", state.angles[0]);
-  setReadout("readJ6", state.angles[5]);
+  setReadout("readJ1", twinPose(state.angles)[0]);
+  setReadout("readJ6", twinPose(state.angles)[5]);
 }
 
 /* ---------- Run state ---------- */
@@ -174,7 +175,7 @@ function initRunControls() {
     Object.entries(buttons).forEach(([name, btn]) => {
       btn.setAttribute("aria-pressed", String(name === next));
     });
-    $("operationStatus").textContent = `Simulation ${next.toLowerCase()}. No hardware commands sent.`;
+    $("operationStatus").textContent = `Simulation ${next.toLowerCase()}. This is the preview only.`;
     document.body.dataset.mode = next.toLowerCase();
   }
 
