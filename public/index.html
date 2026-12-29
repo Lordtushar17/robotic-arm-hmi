@@ -10,49 +10,27 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Inter:wght@400;500;600;650;700&display=swap" rel="stylesheet">
 
-  <script>
-    /* Set the theme before first paint so there is no flash. */
-    (function () {
-      var theme = "dark";
-      try {
-        var saved = localStorage.getItem("robotic-arm-theme");
-        if (saved === "light" || saved === "dark") theme = saved;
-      } catch (e) {}
-      document.documentElement.dataset.theme = theme;
-    })();
-  </script>
-
-  <!-- Order matters: tokens first, then atmosphere, then base/components. -->
-  <link rel="stylesheet" href="/shared/tokens.css">
-  <link rel="stylesheet" href="/shared/atmosphere.css">
-  <link rel="stylesheet" href="/shared/base.css">
-  <link rel="stylesheet" href="/shared/layout.css">
-  <link rel="stylesheet" href="/shared/components.css">
-  <link rel="stylesheet" href="/shared/rails.css">
-
-  <link rel="stylesheet" href="/sections/topbar/topbar.css">
+  <script src="/layout/theme-boot.js"></script>
+  <link rel="stylesheet" href="/layout/layout.css">
   <link rel="stylesheet" href="/sections/twin/twin.css">
   <link rel="stylesheet" href="/sections/voice/voice.css">
   <link rel="stylesheet" href="/sections/joints/joints.css">
   <link rel="stylesheet" href="/sections/poses/poses.css">
   <link rel="stylesheet" href="/sections/safety/safety.css">
+  <link rel="stylesheet" href="/pages/dashboard.css">
   <link rel="stylesheet" href="/shared/redesign.css">
 
   <script type="module" src="/main.js"></script>
 </head>
-<body>
+<body data-page="dashboard">
   <noscript>This control interface needs JavaScript.</noscript>
 
-  <div data-include="/shared/status-rail.html"></div>
-
-  <main class="layout">
+  <main class="page dashboard">
     <div data-include="/sections/twin/twin.html"></div>
     <div data-include="/sections/voice/voice.html"></div>
     <div data-include="/sections/joints/joints.html"></div>
     <div data-include="/sections/poses/poses.html"></div>
     <div data-include="/sections/safety/safety.html"></div>
   </main>
-
-  <div data-include="/shared/event-rail.html"></div>
 </body>
 </html>

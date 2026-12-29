@@ -5,20 +5,17 @@
    ========================================================= */
 
 import { emit } from "./shared/store.js";
-import { initRails } from "./shared/rails.js";
-import { initTopbar } from "./sections/topbar/topbar.js";
+import { mountLayout } from "./layout/layout.js";
 import { initTwin } from "./sections/twin/twin.js";
 import { initVoice } from "./sections/voice/voice.js";
 import { initJoints } from "./sections/joints/joints.js";
 import { initPoses } from "./sections/poses/poses.js";
 
 const SECTIONS = [
-  ["rails", initRails],
   ["twin", initTwin],
   ["joints", initJoints],
   ["poses", initPoses],
-  ["voice", initVoice],
-  ["topbar", initTopbar]
+  ["voice", initVoice]
 ];
 
 function errorFragment(url, message) {
@@ -61,6 +58,12 @@ async function loadSections() {
 }
 
 async function start() {
+  // The layout goes first so sections can write to the event bar.
+  try {
+    await mountLayout();
+  } catch (error) {
+    console.error("Layout failed to load:", error);
+  }
   await loadSections();
 
   for (const [name, init] of SECTIONS) {

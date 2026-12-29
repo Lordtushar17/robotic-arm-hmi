@@ -74,65 +74,6 @@ body {
 body::before { opacity: .34; }
 body::after { opacity: .07; }
 
-/* Header/status chrome */
-.status-rail, .event-rail {
-  min-height: 38px;
-  height: auto;
-  padding: 8px clamp(14px, 2.4vw, 34px);
-  gap: 14px;
-  background: color-mix(in srgb, var(--bg) 84%, transparent);
-  border-color: var(--hairline);
-  backdrop-filter: blur(18px);
-}
-.status-rail { min-height: 40px; }
-.rail-brand { gap: 10px; }
-.rail-label { letter-spacing: .16em; font-size: 9px; }
-.rail-value, .rail-meta { font-size: 11px; }
-.rail-led { width: 7px; height: 7px; }
-.event-rail { color: var(--ink-3); }
-.topbar {
-  top: 40px;
-  padding: 13px clamp(14px, 2.4vw, 34px);
-  gap: 20px;
-  background: color-mix(in srgb, var(--bg) 82%, transparent);
-  border-bottom: 1px solid var(--hairline);
-}
-.brand { gap: 12px; }
-.brand-mark {
-  width: 42px; height: 42px;
-  border-radius: 13px;
-  background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 18%, var(--surface)), var(--surface));
-  border-color: color-mix(in srgb, var(--accent) 38%, var(--line));
-  box-shadow: 0 0 26px color-mix(in srgb, var(--accent) 10%, transparent), inset 0 1px rgba(255,255,255,.06);
-}
-.brand h1 { font-size: 17px; font-weight: 650; letter-spacing: .12em; }
-.brand p { margin-top: 3px; letter-spacing: .18em; font-size: 9px; }
-.rail { gap: 7px; }
-.pill {
-  padding: 7px 10px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--surface) 86%, transparent);
-  border-color: var(--hairline);
-  gap: 7px;
-  font-size: 11px;
-}
-.pill-label { font-size: 9px; letter-spacing: .12em; }
-.icon-btn { border-radius: 12px; background: var(--surface); border-color: var(--hairline); }
-
-/* Page composition */
-.layout {
-  max-width: 1480px;
-  gap: 18px;
-  padding: 24px clamp(12px, 2.4vw, 34px) 22px;
-}
-@media (min-width: 1020px) {
-  .layout {
-    grid-template-columns: minmax(0, 1.3fr) minmax(330px, .9fr);
-    grid-template-areas: "stage voice" "joints poses" "joints safety";
-    gap: 18px;
-    align-items: start;
-  }
-}
 .panel:not(.stage) {
   padding: 32px 22px 22px;
   border: 1px solid var(--hairline);
@@ -263,8 +204,6 @@ input, .pose-input-row input { border-radius: 10px; }
 /* Keep the digital-twin SVG, controls and geometry styling from twin.css untouched. */
 .stage { border-radius: 18px; }
 @media (max-width: 720px) {
-  .topbar { top: 38px; }
-  .layout { padding: 14px 12px 12px; gap: 12px; }
   .panel:not(.stage) { padding: 31px 15px 17px; border-radius: 15px; }
   .panel:not(.stage)::before, .panel:not(.stage)::after { left: 15px; right: 15px; }
   .panel:not(.stage):hover { transform: none; }
@@ -272,7 +211,6 @@ input, .pose-input-row input { border-radius: 10px; }
   .saved-pose-actions { grid-column: 1 / -1; justify-content: flex-end; }
   .pose-input-row { flex-direction: column; }
   .pose-input-row .btn { width: 100%; }
-  .status-rail, .event-rail { gap: 8px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .panel:not(.stage) { animation: none; }

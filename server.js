@@ -617,7 +617,9 @@ const server = http.createServer(async (req, res) => {
 
   try {
     requestedPath =
-      url.pathname === "/" ? "/index.html" : decodeURIComponent(url.pathname);
+      url.pathname === "/" ? "/index.html"
+      : url.pathname === "/motors" ? "/motors.html"
+      : decodeURIComponent(url.pathname);
   } catch {
     return sendJson(res, 400, { error: "Invalid path" });
   }
