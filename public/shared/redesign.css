@@ -36,7 +36,7 @@
 }
 :root[data-theme="light"] {
   --bg: #f1f6f8;
-  --bg-grid: rgba(12, 142, 161, .24);
+  --bg-grid: rgba(0, 85, 105, .65);
   --bg-vignette: rgba(16, 25, 35, .04);
   --surface: #ffffff;
   --surface-2: #f6fafb;

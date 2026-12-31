@@ -148,14 +148,27 @@
   transform-origin: 0 0;
 }
 
-/* Active joint highlight */
-.stage[data-active="1"] #jShoulder,
-.stage[data-active="2"] #jElbow,
-.stage[data-active="3"] #jWrist { stroke: var(--accent); fill: var(--accent-soft); stroke-width: 3.5; }
-.stage[data-active="4"] .finger { stroke: var(--accent); }
-.stage[data-active="0"] #dialBase .dial-ring,
-.stage[data-active="5"] #dialRoll .dial-ring { stroke: var(--accent); }
-
+/* Active highlighting follows the actual configured motor ID. */
+.twin [data-active="true"] .joint { stroke: var(--accent); fill: var(--accent-soft); stroke-width: 3.5; }
+.twin [data-active="true"] .finger,
+.twin [data-active="true"] .palm,
+.dial[data-active="true"] .dial-ring { stroke: var(--accent); }
+.twin [data-continuous="true"] .joint { stroke-dasharray: 3 3; }
+.stage [hidden] { display: none !important; }
+.stage-body.no-instruments { grid-template-columns: minmax(0, 1fr); }
+.twin-config-note { margin: 4px 0 8px; }
+.twin-motors { display: flex; flex-wrap: wrap; gap: 6px; }
+.twin-motor {
+  display: grid; gap: 3px; min-width: 100px; flex: 1 1 108px;
+  padding: 7px 9px; background: var(--surface-2);
+  border: 1px solid var(--line); border-radius: 6px;
+  font-size: 12px; color: var(--ink-2); overflow-wrap: anywhere;
+}
+.twin-motor[data-active="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.twin-motor strong { color: var(--ink); font-size: 12px; }
+.twin-motor small { color: var(--ink-3); font-size: 10px; }
+.twin-motor b { font-family: var(--mono); font-size: 12px; color: var(--accent); }
+.dial .readout-lg { font-size: clamp(13px, 2vw, 24px); overflow-wrap: anywhere; }
 .instruments { display: flex; gap: 10px; }
 @media (min-width: 640px) { .instruments { flex-direction: column; } }
 .dial { flex: 1; text-align: center; }
@@ -199,3 +212,5 @@
   .twin .ret-ring-a, .twin .ret-ring-b { animation: none; }
   .twin-brackets .br { animation: none; stroke-dashoffset: 0; }
 }
+
+
